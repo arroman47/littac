@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LitTac — Tic Tac Toe on LitVM</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+<style>
+  :root {
+    --gold: #f5a623;
+    --gold-dim: #c47f10;
+    --gold-glow: #f5a62355;
+    --dark: #080a0f;
+    --dark2: #0d1117;
+    --dark3: #141b25;
+    --card: #111820;
+    --border: #1e2d3d;
+    --text: #c9d6e3;
+    --text-dim: #5a7191;
+    --win: #00e676;
+    --lose: #ff4444;
+    --draw: #66aaff;
+    --ltc-silver: #a8a9ad;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--dark);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ANIMATED BACKGROUND */
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(245,166,35,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(245,166,35,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    animation: gridMove 20s linear infinite;
+  }
+  @keyframes gridMove { 0%{background-position:0 0} 100%{background-position:40px 40px} }
+
+  .bg-orb {
+    position: fixed; border-radius: 50%; filter: blur(80px); z-index: 0;
+    animation: float 8s ease-in-out infinite;
+  }
+  .bg-orb-1 { width:400px; height:400px; background:rgba(245,166,35,0.06); top:-100px; right:-100px; animation-delay:0s; }
+  .bg-orb-2 { width:300px; height:300px; background:rgba(0,100,255,0.04); bottom:-50px; left:-50px; animation-delay:-4s; }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-30px)} }
+
+  /* LAYOUT */
+  .wrap { position:relative; z-index:1; max-width:1100px; margin:0 auto; padding:0 20px; }
+
+  /* HEADER */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 16px 0;
+    backdrop-filter: blur(10px);
+    background: rgba(8,10,15,0.8);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .header-inner {
+    display: flex; align-items: center; justify-content: space-between;
+    max-width: 1100px; margin: 0 auto; padding: 0 20px;
+  }
+  .logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.4rem; font-weight: 900;
+    letter-spacing: 2px;
+    background: linear-gradient(135deg, var(--gold), #fff 60%, var(--gold));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .logo span { color: var(--ltc-silver); font-size:.8em; }
+
+  .chain-badge {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 20px; padding: 6px 14px;
+    font-family: 'Share Tech Mono', monospace; font-size: 0.75rem;
+    color: var(--text-dim);
+  }
+  .chain-dot { width:8px; height:8px; border-radius:50%; background:var(--gold); animation:pulse 2s ease infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;box-shadow:0 0 0 0 var(--gold-glow)} 50%{opacity:.7;box-shadow:0 0 0 6px transparent} }
+
+  .wallet-btn {
+    font-family: 'Orbitron', sans-serif; font-size: 0.7rem; letter-spacing: 1px;
+    padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 700;
+    background: linear-gradient(135deg, var(--gold), var(--gold-dim));
+    color: #000; border: none; transition: all 0.2s;
+    text-transform: uppercase;
+  }
+  .wallet-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px var(--gold-glow); }
+  .wallet-btn.connected {
+    background: var(--card); color: var(--gold);
+    border: 1px solid var(--gold); font-size: 0.65rem;
+  }
+
+  /* MAIN SECTIONS */
+  main { padding: 40px 0 80px; }
+
+  .hero {
+    text-align: center; padding: 60px 0 40px;
+  }
+  .hero h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(2.5rem, 5vw, 4rem);
+    font-weight: 900; line-height: 1.1;
+    text-transform: uppercase; letter-spacing: 4px;
+    background: linear-gradient(180deg, #fff 0%, var(--gold) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 12px;
+  }
+  .hero p { color: var(--text-dim); font-size: 1.1rem; letter-spacing: 2px; }
+
+  /* TABS */
+  .tabs {
+    display: flex; gap: 4px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 4px; margin-bottom: 30px;
+  }
+  .tab-btn {
+    flex: 1; padding: 10px; border: none; border-radius: 7px;
+    background: transparent; color: var(--text-dim); cursor: pointer;
+    font-family: 'Orbitron', sans-serif; font-size: 0.65rem; letter-spacing: 1px;
+    text-transform: uppercase; font-weight: 700; transition: all 0.2s;
+  }
+  .tab-btn.active {
+    background: linear-gradient(135deg, var(--gold), var(--gold-dim));
+    color: #000;
+  }
+  .tab-btn:hover:not(.active) { color: var(--gold); }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; animation: fadeIn 0.3s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+
+  /* CARDS */
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 28px;
+  }
+  .card-title {
+    font-family: 'Orbitron', sans-serif; font-size: 0.75rem;
+    letter-spacing: 2px; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 20px;
+  }
+
+  /* FORM ELEMENTS */
+  .input-group { margin-bottom: 16px; }
+  .input-group label {
+    display: block; font-size: 0.8rem; letter-spacing: 1px;
+    color: var(--text-dim); margin-bottom: 6px; text-transform: uppercase;
+  }
+  input[type=text] {
+    width: 100%; padding: 12px 16px;
+    background: var(--dark3); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text);
+    font-family: 'Share Tech Mono', monospace; font-size: 0.9rem;
+    outline: none; transition: border-color 0.2s;
+  }
+  input[type=text]:focus { border-color: var(--gold); }
+  input[type=text]::placeholder { color: var(--text-dim); }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 24px; border-radius: 8px; cursor: pointer;
+    font-family: 'Orbitron', sans-serif; font-size: 0.65rem; font-weight: 700;
+    letter-spacing: 1px; text-transform: uppercase; border: none;
+    transition: all 0.2s;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--gold), var(--gold-dim));
+    color: #000; width: 100%;
+    justify-content: center;
+  }
+  .btn-primary:hover { box-shadow: 0 6px 20px var(--gold-glow); transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn-secondary {
+    background: transparent; color: var(--gold);
+    border: 1px solid var(--gold); width: 100%; justify-content: center;
+  }
+  .btn-secondary:hover { background: var(--gold-glow); }
+
+  /* GAME LAYOUT */
+  .game-layout {
+    display: grid; grid-template-columns: 1fr 320px;
+    gap: 24px; align-items: start;
+  }
+  @media(max-width:768px) { .game-layout { grid-template-columns: 1fr; } }
+
+  /* BOARD */
+  .board-wrap {
+    display: flex; flex-direction: column; align-items: center; gap: 20px;
+  }
+  .board-status {
+    background: var(--dark3); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 24px; text-align: center;
+    font-family: 'Share Tech Mono', monospace; font-size: 0.9rem;
+    min-width: 300px;
+  }
+  .board-status.waiting { border-color: var(--gold); color: var(--gold); }
+  .board-status.your-turn { border-color: var(--win); color: var(--win); }
+  .board-status.opponent-turn { border-color: var(--text-dim); color: var(--text-dim); }
+  .board-status.won { border-color: var(--win); color: var(--win); background: rgba(0,230,118,0.05); }
+  .board-status.lost { border-color: var(--lose); color: var(--lose); background: rgba(255,68,68,0.05); }
+  .board-status.draw { border-color: var(--draw); color: var(--draw); background: rgba(102,170,255,0.05); }
+
+  .board {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 8px; width: 300px; height: 300px;
+  }
+  .cell {
+    background: var(--dark3); border: 1px solid var(--border);
+    border-radius: 10px; cursor: pointer; display: flex;
+    align-items: center; justify-content: center;
+    font-family: 'Orbitron', sans-serif; font-size: 2.5rem; font-weight: 900;
+    transition: all 0.15s; position: relative; overflow: hidden;
+  }
+  .cell::before {
+    content: ''; position: absolute; inset: 0;
+    background: var(--gold-glow); opacity: 0; transition: opacity 0.15s;
+  }
+  .cell:hover::before { opacity: 1; }
+  .cell.taken { cursor: default; }
+  .cell.taken::before { display: none; }
+  .cell.x { color: var(--gold); border-color: rgba(245,166,35,0.3); }
+  .cell.o { color: #66aaff; border-color: rgba(102,170,255,0.3); }
+  .cell.winning { animation: winPulse 1s ease infinite alternate; }
+  @keyframes winPulse {
+    from { box-shadow: 0 0 0 0 transparent; }
+    to { box-shadow: 0 0 20px 4px var(--win); border-color: var(--win); }
+  }
+
+  /* PLAYERS PANEL */
+  .players-panel { display: flex; flex-direction: column; gap: 12px; }
+  .player-card {
+    background: var(--dark3); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px; display: flex; align-items: center; gap: 14px;
+    transition: border-color 0.2s;
+  }
+  .player-card.active { border-color: var(--gold); }
+  .player-avatar {
+    width: 42px; height: 42px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Orbitron', sans-serif; font-size: 1.2rem; font-weight: 900;
+    flex-shrink: 0;
+  }
+  .player-avatar.x { background: rgba(245,166,35,0.1); color: var(--gold); border: 1px solid rgba(245,166,35,0.3); }
+  .player-avatar.o { background: rgba(102,170,255,0.1); color: #66aaff; border: 1px solid rgba(102,170,255,0.3); }
+  .player-info { flex: 1; min-width: 0; }
+  .player-name { font-family: 'Orbitron', sans-serif; font-size: 0.75rem; font-weight: 700; }
+  .player-addr { font-family: 'Share Tech Mono', monospace; font-size: 0.65rem; color: var(--text-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .turn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); animation: pulse 1.5s ease infinite; flex-shrink: 0; }
+
+  /* CONTRACT INFO */
+  .contract-info {
+    background: var(--dark3); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px;
+  }
+  .contract-info label {
+    font-size: 0.65rem; letter-spacing: 1px; color: var(--text-dim); text-transform: uppercase;
+  }
+  .contract-addr {
+    font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; color: var(--gold);
+    word-break: break-all; margin-top: 4px; cursor: pointer;
+  }
+  .contract-addr:hover { text-decoration: underline; }
+  .copy-hint { font-size: 0.6rem; color: var(--text-dim); margin-top: 4px; }
+
+  /* LEADERBOARD */
+  .lb-table { width: 100%; border-collapse: collapse; }
+  .lb-table th {
+    text-align: left; padding: 10px 14px;
+    font-family: 'Orbitron', sans-serif; font-size: 0.6rem;
+    letter-spacing: 1px; color: var(--text-dim); text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+  }
+  .lb-table td { padding: 12px 14px; border-bottom: 1px solid rgba(30,45,61,0.5); font-size: 0.9rem; }
+  .lb-table tr:hover td { background: var(--dark3); }
+  .lb-rank { font-family: 'Orbitron', sans-serif; font-size: 0.8rem; color: var(--text-dim); }
+  .lb-rank.gold { color: var(--gold); }
+  .lb-rank.silver { color: var(--ltc-silver); }
+  .lb-rank.bronze { color: #cd7f32; }
+  .lb-nick { font-family: 'Orbitron', sans-serif; font-size: 0.75rem; font-weight: 700; }
+  .lb-pts { font-family: 'Share Tech Mono', monospace; color: var(--gold); font-weight: 700; }
+  .lb-wld { font-family: 'Share Tech Mono', monospace; font-size: 0.8rem; color: var(--text-dim); }
+  .lb-addr { font-family: 'Share Tech Mono', monospace; font-size: 0.65rem; color: var(--text-dim); }
+  .empty-lb {
+    text-align: center; padding: 40px;
+    color: var(--text-dim); font-size: 0.9rem;
+  }
+
+  /* STATS */
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+  .stat-card {
+    background: var(--dark3); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px; text-align: center;
+  }
+  .stat-val { font-family: 'Orbitron', sans-serif; font-size: 1.6rem; font-weight: 900; color: var(--gold); }
+  .stat-label { font-size: 0.7rem; color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; margin-top: 4px; }
+
+  /* NOTIFICATION */
+  .notif {
+    position: fixed; bottom: 24px; right: 24px; z-index: 1000;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 20px;
+    font-family: 'Share Tech Mono', monospace; font-size: 0.8rem;
+    max-width: 320px; animation: slideIn 0.3s ease;
+    display: none;
+  }
+  .notif.show { display: block; }
+  .notif.success { border-color: var(--win); color: var(--win); }
+  .notif.error { border-color: var(--lose); color: var(--lose); }
+  .notif.info { border-color: var(--gold); color: var(--gold); }
+  @keyframes slideIn { from{transform:translateX(50px);opacity:0} to{transform:none;opacity:1} }
+
+  /* LOADING SPINNER */
+  .spinner {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid rgba(0,0,0,0.3); border-top-color: #000;
+    border-radius: 50%; animation: spin 0.6s linear infinite;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+
+  /* MODAL */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; z-index: 200;
+    background: rgba(8,10,15,0.85); backdrop-filter: blur(4px);
+    align-items: center; justify-content: center;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 32px; max-width: 440px; width: 90%;
+    animation: zoomIn 0.3s ease;
+  }
+  @keyframes zoomIn { from{transform:scale(0.9);opacity:0} to{transform:scale(1);opacity:1} }
+  .modal h2 {
+    font-family: 'Orbitron', sans-serif; font-size: 1rem;
+    letter-spacing: 2px; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 8px;
+  }
+  .modal p { color: var(--text-dim); font-size: 0.9rem; margin-bottom: 20px; }
+
+  /* DIVIDER */
+  .divider {
+    height: 1px; background: var(--border); margin: 20px 0;
+    position: relative;
+  }
+  .divider::before {
+    content: 'OR'; position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--card); padding: 0 10px;
+    font-size: 0.7rem; color: var(--text-dim); letter-spacing: 2px;
+  }
+
+  .share-box {
+    background: var(--dark3); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px; margin: 16px 0;
+    font-family: 'Share Tech Mono', monospace; font-size: 0.8rem;
+    word-break: break-all; color: var(--gold);
+  }
+
+  /* NETWORK WARN */
+  .network-warn {
+    background: rgba(255,68,68,0.08); border: 1px solid rgba(255,68,68,0.3);
+    border-radius: 10px; padding: 16px; margin-bottom: 20px;
+    display: none; text-align: center;
+  }
+  .network-warn.show { display: block; }
+  .network-warn p { color: #ff8888; font-size: 0.85rem; margin-bottom: 10px; }
+
+  /* HOW TO */
+  .how-to { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 24px; }
+  .step-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px;
+  }
+  .step-num {
+    font-family: 'Orbitron', sans-serif; font-size: 1.5rem; font-weight: 900;
+    color: var(--gold); opacity: 0.3; margin-bottom: 8px;
+  }
+  .step-title { font-family: 'Orbitron', sans-serif; font-size: 0.7rem; letter-spacing: 1px; color: var(--text); margin-bottom: 6px; }
+  .step-desc { font-size: 0.85rem; color: var(--text-dim); line-height: 1.5; }
+
+  /* FAUCET */
+  .faucet-link {
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--gold); font-size: 0.85rem; text-decoration: none;
+    border-bottom: 1px dashed var(--gold-dim);
+  }
+  .faucet-link:hover { border-bottom-style: solid; }
+
+  /* GAME CONTRACT HISTORY */
+  .game-history { margin-top: 16px; }
+  .history-item {
+    background: var(--dark3); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 14px; margin-bottom: 8px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: 'Share Tech Mono', monospace; font-size: 0.75rem;
+  }
+  .history-result { font-weight: 700; }
+  .history-result.win { color: var(--win); }
+  .history-result.lose { color: var(--lose); }
+  .history-result.draw { color: var(--draw); }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="bg-orb bg-orb-1"></div>
+<div class="bg-orb bg-orb-2"></div>
+
+<header>
+  <div class="header-inner">
+    <div class="logo">LIT<span>TAC</span></div>
+    <div class="chain-badge">
+      <div class="chain-dot"></div>
+      LitVM LiteForge · Chain 4441
+    </div>
+    <button class="wallet-btn" id="walletBtn" onclick="connectWallet()">Connect Wallet</button>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+
+  <div class="hero">
+    <h1>Tic Tac Toe<br>on Chain</h1>
+    <p>Every game deploys a smart contract · Built on LitVM LiteForge Testnet</p>
+  </div>
+
+  <div id="networkWarn" class="network-warn">
+    <p>⚠️ You're not connected to <strong>LitVM LiteForge Testnet (Chain ID: 4441)</strong>. Please switch networks to play.</p>
+    <button class="btn btn-secondary" style="width:auto;display:inline-flex" onclick="switchToLitVM()">Switch to LitVM</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="showTab('play')">⚡ Play</button>
+    <button class="tab-btn" onclick="showTab('leaderboard')">🏆 Leaderboard</button>
+    <button class="tab-btn" onclick="showTab('how')">📖 How to Play</button>
+  </div>
+
+  <!-- PLAY TAB -->
+  <div class="tab-panel active" id="tab-play">
+    <div id="lobbySection">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:700px;margin:0 auto">
+        
+        <!-- CREATE GAME -->
+        <div class="card">
+          <div class="card-title">⚡ Create New Game</div>
+          <div class="input-group">
+            <label>Your Nickname</label>
+            <input type="text" id="nick1" placeholder="Enter nickname..." maxlength="20">
+          </div>
+          <button class="btn btn-primary" id="createBtn" onclick="createGame()" disabled>
+            Deploy Game Contract
+          </button>
+          <div style="margin-top:14px;font-size:0.8rem;color:var(--text-dim);text-align:center">
+            Deploys a new TicTacToe smart contract on LitVM
+          </div>
+        </div>
+
+        <!-- JOIN GAME -->
+        <div class="card">
+          <div class="card-title">🎯 Join Existing Game</div>
+          <div class="input-group">
+            <label>Your Nickname</label>
+            <input type="text" id="nick2" placeholder="Enter nickname..." maxlength="20">
+          </div>
+          <div class="input-group">
+            <label>Game Contract Address</label>
+            <input type="text" id="contractAddr" placeholder="0x..." maxlength="42">
+          </div>
+          <button class="btn btn-secondary" id="joinBtn" onclick="joinGame()" disabled>
+            Join Game
+          </button>
+        </div>
+
+      </div>
+
+      <!-- MY GAMES -->
+      <div id="myGames" style="max-width:700px;margin:24px auto 0;display:none">
+        <div class="card">
+          <div class="card-title">📋 My Recent Games</div>
+          <div id="gameHistoryList" class="game-history"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME SECTION -->
+    <div id="gameSection" style="display:none">
+      <div class="game-layout">
+        <!-- LEFT: BOARD -->
+        <div class="board-wrap">
+          <div class="board-status waiting" id="gameStatus">Waiting for opponent...</div>
+          
+          <div class="board" id="gameBoard">
+            <div class="cell" data-pos="0" onclick="makeMove(0)"></div>
+            <div class="cell" data-pos="1" onclick="makeMove(1)"></div>
+            <div class="cell" data-pos="2" onclick="makeMove(2)"></div>
+            <div class="cell" data-pos="3" onclick="makeMove(3)"></div>
+            <div class="cell" data-pos="4" onclick="makeMove(4)"></div>
+            <div class="cell" data-pos="5" onclick="makeMove(5)"></div>
+            <div class="cell" data-pos="6" onclick="makeMove(6)"></div>
+            <div class="cell" data-pos="7" onclick="makeMove(7)"></div>
+            <div class="cell" data-pos="8" onclick="makeMove(8)"></div>
+          </div>
+
+          <div class="contract-info" style="width:300px">
+            <label>Game Contract Address</label>
+            <div class="contract-addr" id="gameContractAddr" onclick="copyContract()">—</div>
+            <div class="copy-hint">Click to copy · Share with opponent</div>
+          </div>
+        </div>
+
+        <!-- RIGHT: PANELS -->
+        <div class="players-panel">
+          <div class="card-title" style="margin-bottom:0">Players</div>
+
+          <div class="player-card" id="p1card">
+            <div class="player-avatar x">✕</div>
+            <div class="player-info">
+              <div class="player-name" id="p1name">Player 1</div>
+              <div class="player-addr" id="p1addr">—</div>
+            </div>
+            <div class="turn-dot" id="p1dot" style="display:none"></div>
+          </div>
+
+          <div class="player-card" id="p2card">
+            <div class="player-avatar o">○</div>
+            <div class="player-info">
+              <div class="player-name" id="p2name">Waiting...</div>
+              <div class="player-addr" id="p2addr">Share contract address</div>
+            </div>
+            <div class="turn-dot" id="p2dot" style="display:none"></div>
+          </div>
+
+          <div class="card" style="margin-top:8px">
+            <div class="card-title">My Stats</div>
+            <div class="stats-grid" style="grid-template-columns:repeat(3,1fr)">
+              <div class="stat-card"><div class="stat-val" id="myWins">0</div><div class="stat-label">Wins</div></div>
+              <div class="stat-card"><div class="stat-val" id="myLosses">0</div><div class="stat-label">Losses</div></div>
+              <div class="stat-card"><div class="stat-val" id="myDraws">0</div><div class="stat-label">Draws</div></div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-family:'Orbitron',sans-serif;font-size:1.4rem;color:var(--gold)" id="myPoints">0</div>
+              <div style="font-size:0.7rem;color:var(--text-dim);letter-spacing:1px">POINTS</div>
+            </div>
+          </div>
+
+          <button class="btn btn-secondary" id="leaveBtn" onclick="leaveGame()">← Leave Game</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEADERBOARD TAB -->
+  <div class="tab-panel" id="tab-leaderboard">
+    <div class="card">
+      <div class="card-title">🏆 Leaderboard — LitVM LiteForge</div>
+      <div style="margin-bottom:20px;color:var(--text-dim);font-size:0.85rem">
+        Points: Win = 3pts · Draw = 1pt · Loss = 0pts<br>
+        Data stored locally · Updates after each game
+      </div>
+      <table class="lb-table" id="lbTable">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Player</th>
+            <th>Address</th>
+            <th>W / L / D</th>
+            <th>Points</th>
+          </tr>
+        </thead>
+        <tbody id="lbBody"></tbody>
+      </table>
+      <div class="empty-lb" id="lbEmpty">No games played yet. Be the first to play!</div>
+    </div>
+  </div>
+
+  <!-- HOW TO PLAY TAB -->
+  <div class="tab-panel" id="tab-how">
+    <div class="card">
+      <div class="card-title">📖 How to Play</div>
+      <p style="color:var(--text-dim);margin-bottom:20px">
+        LitTac is a fully on-chain 2-player Tic Tac Toe game built on the <strong style="color:var(--gold)">LitVM LiteForge Testnet</strong> — Litecoin's first EVM rollup. Every game deploys a fresh smart contract.
+      </p>
+      <div class="how-to">
+        <div class="step-card"><div class="step-num">01</div><div class="step-title">Get zkLTC Testnet Tokens</div><div class="step-desc">Visit the <a class="faucet-link" href="https://testnet.litvm.com" target="_blank">LitVM faucet</a> to get free zkLTC test tokens for gas fees.</div></div>
+        <div class="step-card"><div class="step-num">02</div><div class="step-title">Connect MetaMask</div><div class="step-desc">Click "Connect Wallet" and approve the LitVM network. Chain ID: 4441, Token: zkLTC.</div></div>
+        <div class="step-card"><div class="step-num">03</div><div class="step-title">Create or Join</div><div class="step-desc">Player 1 creates a game (deploys contract). Share the contract address with Player 2 to join.</div></div>
+        <div class="step-card"><div class="step-num">04</div><div class="step-title">Play On-Chain</div><div class="step-desc">Each move is a blockchain transaction. Win, lose, or draw — results are permanently recorded on LitVM.</div></div>
+        <div class="step-card"><div class="step-num">05</div><div class="step-title">Earn Points</div><div class="step-desc">Win = 3 pts, Draw = 1 pt, Loss = 0 pts. Climb the leaderboard and show dominance on LitVM!</div></div>
+        <div class="step-card"><div class="step-num">06</div><div class="step-title">Explore the Chain</div><div class="step-desc">Every game is a smart contract on LitVM. View your transactions on the <a class="faucet-link" href="https://testnet.litvm.com" target="_blank">block explorer</a>.</div></div>
+      </div>
+
+      <div style="margin-top:28px;padding:20px;background:var(--dark3);border:1px solid var(--border);border-radius:10px">
+        <div class="card-title" style="margin-bottom:12px">Network Details</div>
+        <div style="display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-family:'Share Tech Mono',monospace;font-size:0.8rem">
+          <span style="color:var(--text-dim)">Network Name</span><span>LitVM LiteForge Testnet</span>
+          <span style="color:var(--text-dim)">Chain ID</span><span style="color:var(--gold)">4441</span>
+          <span style="color:var(--text-dim)">RPC URL</span><span style="color:var(--gold)">https://litvm-testnet.rpc.caldera.xyz/http</span>
+          <span style="color:var(--text-dim)">Currency</span><span>zkLTC</span>
+          <span style="color:var(--text-dim)">Explorer</span><span><a class="faucet-link" href="https://testnet.litvm.com" target="_blank">testnet.litvm.com</a></span>
+          <span style="color:var(--text-dim)">Block Time</span><span>~0.4 seconds</span>
+          <span style="color:var(--text-dim)">Gas Fees</span><span>&lt; 0.1 Gwei</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</main>
+
+<!-- GAME OVER MODAL -->
+<div class="modal-overlay" id="gameOverModal">
+  <div class="modal">
+    <h2 id="modalTitle">Game Over</h2>
+    <p id="modalMsg">—</p>
+    <div style="text-align:center;font-family:'Orbitron',sans-serif;font-size:3rem;margin:16px 0" id="modalEmoji">🎮</div>
+    <button class="btn btn-primary" onclick="closeModal()">Play Again</button>
+  </div>
+</div>
+
+<!-- NOTIFICATION -->
+<div class="notif" id="notif"></div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// CONTRACT DATA
+// ─────────────────────────────────────────────────────────────
+const CONTRACT_ABI = [{"inputs":[{"internalType":"string","name":"_nickname1","type":"string"}],"stateMutability":"nonpayable","type":"constructor"},{"anonymous":false,"inputs":[{"indexed":false,"internalType":"address","name":"player2","type":"address"},{"indexed":false,"internalType":"string","name":"nickname","type":"string"}],"name":"GameJoined","type":"event"},{"anonymous":false,"inputs":[{"indexed":false,"internalType":"uint8","name":"winner","type":"uint8"},{"indexed":false,"internalType":"address","name":"winnerAddress","type":"address"},{"indexed":false,"internalType":"string","name":"winnerNickname","type":"string"}],"name":"GameOver","type":"event"},{"anonymous":false,"inputs":[{"indexed":false,"internalType":"address","name":"player","type":"address"},{"indexed":false,"internalType":"uint8","name":"position","type":"uint8"},{"indexed":false,"internalType":"uint8[9]","name":"board","type":"uint8[9]"}],"name":"MoveMade","type":"event"},{"inputs":[{"internalType":"uint256","name":"","type":"uint256"}],"name":"board","outputs":[{"internalType":"uint8","name":"","type":"uint8"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"createdAt","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"currentTurn","outputs":[{"internalType":"uint8","name":"","type":"uint8"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"gameOver","outputs":[{"internalType":"bool","name":"","type":"bool"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"gameStarted","outputs":[{"internalType":"bool","name":"","type":"bool"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"getBoard","outputs":[{"internalType":"uint8[9]","name":"","type":"uint8[9]"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"getGameState","outputs":[{"internalType":"address","name":"_player1","type":"address"},{"internalType":"address","name":"_player2","type":"address"},{"internalType":"string","name":"_nickname1","type":"string"},{"internalType":"string","name":"_nickname2","type":"string"},{"internalType":"uint8[9]","name":"_board","type":"uint8[9]"},{"internalType":"uint8","name":"_currentTurn","type":"uint8"},{"internalType":"uint8","name":"_winner","type":"uint8"},{"internalType":"bool","name":"_gameStarted","type":"bool"},{"internalType":"bool","name":"_gameOver","type":"bool"}],"stateMutability":"view","type":"function"},{"inputs":[{"internalType":"string","name":"_nickname2","type":"string"}],"name":"joinGame","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"internalType":"uint8","name":"position","type":"uint8"}],"name":"makeMove","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[],"name":"nickname1","outputs":[{"internalType":"string","name":"","type":"string"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"nickname2","outputs":[{"internalType":"string","name":"","type":"string"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"player1","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"player2","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"winner","outputs":[{"internalType":"uint8","name":"","type":"uint8"}],"stateMutability":"view","type":"function"}];
+
+const CONTRACT_BYTECODE = "0x608060405234801561000f575f5ffd5b5060405161143c38038061143c83398101604081905261002e9161007a565b5f80546001600160a01b03191633179055600261004b82826101b9565b5050600580544260065563ffff00ff19166001179055610277565b634e487b7160e01b5f52604160045260245ffd5b5f6020828403121561008a575f5ffd5b81516001600160401b0381111561009f575f5ffd5b8201601f810184136100af575f5ffd5b80516001600160401b038111156100c8576100c8610066565b604051601f8201601f19908116603f011681016001600160401b03811182821017156100f6576100f6610066565b60405281815282820160200186101561010d575f5ffd5b8160208401602083015e5f91810160200191909152949350505050565b600181811c9082168061013e57607f821691505b60208210810361015c57634e487b7160e01b5f52602260045260245ffd5b50919050565b601f8211156101b457828211156101b457805f5260205f20601f840160051c602085101561018d57505f5b90810190601f840160051c035f5b818110156101b0575f8382015560010161019b565b5050505b505050565b81516001600160401b038111156101d2576101d2610066565b6101e6816101e0845461012a565b84610162565b6020601f821160018114610218575f83156102015750848201515b5f19600385901b1c1916600184901b178455610270565b5f84815260208120601f198516915b828110156102475787850151825560209485019460019092019101610227565b508482101561026457868401515f19600387901b60f8161c191681555b505060018360011b0184555b5050505050565b6111b8806102845f395ff3fe608060405234801561000f575f5ffd5b50600436106100e5575f3560e01c8063650271d211610088578063cf09e0d011610063578063cf09e0d0146101f0578063d30895e414610207578063deb6128614610219578063dfbf53ae14610226575f5ffd5b8063650271d2146101ac578063b7d0628b146101bf578063bdb337d1146101dc575f5ffd5b80633d536a2e116100c35780633d536a2e146101415780633faf0c1e1461015657806359a5f12d1461015e5780635e123ce414610189575f5ffd5b806304af26ab146100e957806328ed6e3f146101075780633264a34b1461012c575b5f5ffd5b6100f1610238565b6040516100fe9190610de7565b60405180910390f35b61011a610115366004610e00565b6102c4565b60405160ff90911681526020016100fe565b6101346102ed565b6040516100fe9190610e42565b61015461014f366004610e6b565b610345565b005b6100f1610460565b600154610171906001600160a01b031681565b6040516001600160a01b0390911681526020016100fe565b60055461019c9062010000900460ff1681565b60405190151581526020016100fe565b6101546101ba366004610f1e565b61046d565b6101c7610948565b6040516100fe99989796959493929190610f3e565b60055461019c906301000000900460ff1681565b6101f960065481565b6040519081526020016100fe565b5f54610171906001600160a01b031681565b60055461011a9060ff1681565b60055461011a90610100900460ff1681565b6003805461024590610fc0565b80601f016020809104026020016040519081016040528092919081815260200182805461027190610fc0565b80156102bc5780601f10610293576101008083540402835291602001916102bc565b820191905f5260205f20905b81548152906001019060200180831161029f57829003601f168201915b505050505081565b600481600981106102d3575f80fd5b60209182820401919006915054906101000a900460ff1681565b6102f5610d9a565b6040805161012081019182905290600490600990825f855b825461010083900a900460ff1681526020600192830181810494850194909303909202910180841161030d5790505050505050905090565b60055462010000900460ff161561039a5760405162461bcd60e51b815260206004820152601460248201527311d85b5948185b1c9958591e481cdd185c9d195960621b60448201526064015b60405180910390fd5b5f546001600160a01b031633036103f35760405162461bcd60e51b815260206004820152601c60248201527f43616e6e6f7420706c617920616761696e737420796f757273656c66000000006044820152606401610391565b600180546001600160a01b031916331790556003610411828261104f565b506005805462ff00001916620100001790556040517f054315ef7e9d56b7cb5bc19d91cddbda76462886aaa1eb5cce336bcc7ec48f3d90610455903390849061110e565b60405180910390a150565b6002805461024590610fc0565b5f546001600160a01b031633148061048f57506001546001600160a01b031633145b6104ca5760405162461bcd60e51b815260206004820152600c60248201526b2737ba103090383630bcb2b960a11b6044820152606401610391565b60055462010000900460ff166105155760405162461bcd60e51b815260206004820152601060248201526f11d85b59481b9bdd081cdd185c9d195960821b6044820152606401610391565b6005546301000000900460ff161561055e5760405162461bcd60e51b815260206004820152600c60248201526b23b0b6b29034b99037bb32b960a11b6044820152606401610391565b60098160ff16106105a45760405162461bcd60e51b815260206004820152601060248201526f24b73b30b634b2103837b9b4ba34b7b760811b6044820152606401610391565b60048160ff16600981106105ba576105ba611139565b602081049091015460ff601f9092166101000a9004161561060e5760405162461bcd60e51b815260206004820152600e60248201526d2837b9b4ba34b7b7103a30b5b2b760911b6044820152606401610391565b5f80546001600160a01b0316331461062757600261062a565b60015b60055490915060ff8083169116146106745760405162461bcd60e51b815260206004820152600d60248201526c2737ba103cb7bab9103a3ab93760991b6044820152606401610391565b8060048360ff166009811061068b5761068b611139565b6020808204929092018054601f90921661010090810a60ff8181021990941695841602949094179055604080513381528683168185015260045480841682840152600881901c84166060830152601081901c84166080830152601881901c841660a08301529384901c831660c0820152602884901c831660e0820152603084901c831694810194909452603883901c82166101208501529190911c166101408201527fba91c405082dbec518293ffa1ad0fa365229386a27099d6d40013606335bed8d906101600160405180910390a161076481610b1f565b156108ad576005805463ff0000001960ff841661010081029190911663ff00ff0019909216919091176301000000179091555f906001146107b0576001546001600160a01b03166107bc565b5f546001600160a01b03165b90505f8260ff166001146107d15760036107d4565b60025b80546107df90610fc0565b80601f016020809104026020016040519081016040528092919081815260200182805461080b90610fc0565b80156108565780601f1061082d57610100808354040283529160200191610856565b820191905f5260205f20905b81548152906001019060200180831161083957829003601f168201915b505050505090507fd6664cc22a504671116637847058493e6f02ea3e07c6565d86188447745e894d600560019054906101000a900460ff16838360405161089f9392919061114d565b60405180910390a150505050565b6108b5610d48565b15610919576005805463ff00ff001916630100030017905560408051600381525f60208201819052606082840181905282015290517fd6664cc22a504671116637847058493e6f02ea3e07c6565d86188447745e894d916080908290030190a15050565b60055460ff1660011461092d576001610930565b60025b6005805460ff191660ff929092169190911790555050565b5f5f606080610955610d9a565b5f8054600154600554600280548594859485946001600160a01b03928316949190921692909160039160049160ff8082169261010083048216926201000081048316926301000000909104169087906109ad90610fc0565b80601f01602080910402602001604051908101604052809291908181526020018280546109d990610fc0565b8015610a245780601f106109fb57610100808354040283529160200191610a24565b820191905f5260205f20905b815481529060010190602001808311610a0757829003601f168201915b50505050509650858054610a3790610fc0565b80601f0160208091040260200160405190810160405280929190818152602001828054610a6390610fc0565b8015610aae5780601f10610a8557610100808354040283529160200191610aae565b820191905f5260205f20905b815481529060010190602001808311610a9157829003601f168201915b505060408051610120810191829052949a50899350600992509050825f855b825461010083900a900460ff16815260206001928301818104948501949093039092029101808411610acd57905050505050509450985098509850985098509850985098509850909192939495969798565b60408051610160810182525f610100820181815260016101208401819052600261014085018190529184528451606081810187526003808352600460208481018290526005858b01819052818a019590955289518085018b52600680825260078284018190526008838e018190528c8e01939093528c518088018e528b815280850196909652858d01829052868c01959095528b518087018d52978852878301849052878c019490945260808a019690965289518085018b5287815280820195909552848a0186905260a089019490945288518084018a52878152808501829052808a019590955260c088019490945287519182018852938152908101919091529384015260e0820192909252815b6008811015610d3f578360ff166004838360088110610c4f57610c4f611139565b60200201515160ff1660098110610c6857610c68611139565b602081049091015460ff601f9092166101000a900416148015610cd557508360ff166004838360088110610c9e57610c9e611139565b60200201516001602002015160ff1660098110610cbd57610cbd611139565b602081049091015460ff601f9092166101000a900416145b8015610d2857508360ff166004838360088110610cf457610cf4611139565b60200201516040015160ff1660098110610d1057610d10611139565b602081049091015460ff601f9092166101000a900416145b15610d37575060019392505050565b600101610c2e565b505f9392505050565b5f805b6009811015610d925760048160098110610d6757610d67611139565b602081049091015460ff601f9092166101000a9004165f03610d8a575f91505090565b600101610d4b565b506001905090565b6040518061012001604052806009906020820280368337509192915050565b5f81518084528060208401602086015e5f602082860101526020601f19601f83011685010191505092915050565b602081525f610df96020830184610db9565b9392505050565b5f60208284031215610e10575f5ffd5b5035919050565b805f5b6009811015610e3c57815160ff16845260209384019390910190600101610e1a565b50505050565b6101208101610e518284610e17565b92915050565b634e487b7160e01b5f52604160045260245ffd5b5f60208284031215610e7b575f5ffd5b813567ffffffffffffffff811115610e91575f5ffd5b8201601f81018413610ea1575f5ffd5b803567ffffffffffffffff811115610ebb57610ebb610e57565b604051601f8201601f19908116603f0116810167ffffffffffffffff81118282101715610eea57610eea610e57565b604052818152828201602001861015610f01575f5ffd5b816020840160208301375f91810160200191909152949350505050565b5f60208284031215610f2e575f5ffd5b813560ff81168114610df9575f5ffd5b6001600160a01b038a8116825289166020820152610220604082018190525f90610f6a9083018a610db9565b8281036060840152610f7c818a610db9565b915050610f8c6080830188610e17565b60ff86166101a083015260ff85166101c08301528315156101e08301528215156102008301529a9950505050505050505050565b600181811c90821680610fd457607f821691505b602082108103610ff257634e487b7160e01b5f52602260045260245ffd5b50919050565b601f82111561104a578282111561104a57805f5260205f20601f840160051c602085101561102357505f5b90810190601f840160051c035f5b81811015611046575f83820155600101611031565b5050505b505050565b815167ffffffffffffffff81111561106957611069610e57565b61107d816110778454610fc0565b84610ff8565b6020601f8211600181146110af575f83156110985750848201515b5f19600385901b1c1916600184901b178455611107565b5f84815260208120601f198516915b828110156110de57878501518255602094850194600190920191016110be565b50848210156110fb57868401515f19600387901b60f8161c191681555b505060018360011b0184555b5050505050565b6001600160a01b03831681526040602082018190525f9061113190830184610db9565b949350505050565b634e487b7160e01b5f52603260045260245ffd5b60ff841681526001600160a01b03831660208201526060604082018190525f9061117990830184610db9565b9594505050505056fea26469706673582212208fa1250ef6f7ecdaf7cc2037c990701163455db62dcb7c01a724ec6172b8b51164736f6c63430008220033";
+
+// ─────────────────────────────────────────────────────────────
+// LITVM NETWORK CONFIG
+// ─────────────────────────────────────────────────────────────
+const LITVM_CHAIN_ID = 4441;
+const LITVM_CHAIN_HEX = '0x1159';
+const LITVM_NETWORK = {
+  chainId: LITVM_CHAIN_HEX,
+  chainName: 'LitVM LiteForge Testnet',
+  nativeCurrency: { name: 'zkLTC', symbol: 'zkLTC', decimals: 18 },
+  rpcUrls: ['https://litvm-testnet.rpc.caldera.xyz/http'],
+  blockExplorerUrls: ['https://litvm-testnet.explorer.caldera.xyz']
+};
+
+// ─────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────
+let provider, signer, userAddress;
+let currentContract = null;
+let currentContractAddr = null;
+let pollInterval = null;
+let myPlayerNum = 0;
+let gameEnded = false;
+
+// ─────────────────────────────────────────────────────────────
+// LEADERBOARD (localStorage)
+// ─────────────────────────────────────────────────────────────
+function getLB() { return JSON.parse(localStorage.getItem('litvm_lb') || '{}'); }
+function saveLB(lb) { localStorage.setItem('litvm_lb', JSON.stringify(lb)); }
+function getHistory() { return JSON.parse(localStorage.getItem('litvm_history') || '[]'); }
+function saveHistory(h) { localStorage.setItem('litvm_history', JSON.stringify(h)); }
+
+function recordResult(addr, nick, result) {
+  const lb = getLB();
+  if (!lb[addr]) lb[addr] = { nick, wins:0, losses:0, draws:0, points:0 };
+  lb[addr].nick = nick; // update nick
+  if (result === 'win') { lb[addr].wins++; lb[addr].points += 3; }
+  else if (result === 'draw') { lb[addr].draws++; lb[addr].points += 1; }
+  else { lb[addr].losses++; }
+  saveLB(lb);
+}
+
+function renderLB() {
+  const lb = getLB();
+  const entries = Object.entries(lb).sort((a,b) => b[1].points - a[1].points);
+  const tbody = document.getElementById('lbBody');
+  const empty = document.getElementById('lbEmpty');
+  if (!entries.length) { empty.style.display='block'; tbody.innerHTML=''; return; }
+  empty.style.display='none';
+  const rankClass = ['gold','silver','bronze'];
+  tbody.innerHTML = entries.map(([addr, d], i) => `
+    <tr>
+      <td><span class="lb-rank ${rankClass[i]||''}">${i===0?'🥇':i===1?'🥈':i===2?'🥉':`#${i+1}`}</span></td>
+      <td><span class="lb-nick">${escHtml(d.nick||'Anonymous')}</span></td>
+      <td><span class="lb-addr">${addr.slice(0,6)}...${addr.slice(-4)}</span></td>
+      <td><span class="lb-wld">${d.wins}W / ${d.losses}L / ${d.draws}D</span></td>
+      <td><span class="lb-pts">${d.points}</span></td>
+    </tr>
+  `).join('');
+}
+
+function updateMyStats() {
+  if (!userAddress) return;
+  const lb = getLB();
+  const me = lb[userAddress.toLowerCase()] || {wins:0,losses:0,draws:0,points:0};
+  document.getElementById('myWins').textContent = me.wins;
+  document.getElementById('myLosses').textContent = me.losses;
+  document.getElementById('myDraws').textContent = me.draws;
+  document.getElementById('myPoints').textContent = me.points;
+}
+
+function renderHistory() {
+  const hist = getHistory();
+  if (!hist.length) return;
+  document.getElementById('myGames').style.display = 'block';
+  const el = document.getElementById('gameHistoryList');
+  el.innerHTML = hist.slice(-5).reverse().map(h => `
+    <div class="history-item">
+      <div>
+        <div style="font-size:0.8rem;color:var(--text);margin-bottom:3px">${escHtml(h.nick1)} vs ${escHtml(h.nick2||'?')}</div>
+        <div style="font-size:0.65rem;color:var(--text-dim)">${h.contract.slice(0,10)}...${h.contract.slice(-6)}</div>
+      </div>
+      <span class="history-result ${h.myResult}">${h.myResult.toUpperCase()}</span>
+    </div>
+  `).join('');
+}
+
+// ─────────────────────────────────────────────────────────────
+// WALLET
+// ─────────────────────────────────────────────────────────────
+async function connectWallet() {
+  if (!window.ethereum) { notify('Please install MetaMask!', 'error'); return; }
+  try {
+    provider = new ethers.BrowserProvider(window.ethereum);
+    await provider.send('eth_requestAccounts', []);
+    signer = await provider.getSigner();
+    userAddress = await signer.getAddress();
+    const network = await provider.getNetwork();
+    
+    const btn = document.getElementById('walletBtn');
+    btn.textContent = userAddress.slice(0,6)+'...'+userAddress.slice(-4);
+    btn.classList.add('connected');
+
+    if (Number(network.chainId) !== LITVM_CHAIN_ID) {
+      document.getElementById('networkWarn').classList.add('show');
+      await switchToLitVM();
+    } else {
+      document.getElementById('networkWarn').classList.remove('show');
+    }
+
+    enableButtons();
+    updateMyStats();
+    renderLB();
+    renderHistory();
+
+    window.ethereum.on('accountsChanged', () => location.reload());
+    window.ethereum.on('chainChanged', () => location.reload());
+
+    notify('Wallet connected to LitVM! 🎮', 'success');
+  } catch(e) {
+    notify('Failed to connect: '+e.message, 'error');
+  }
+}
+
+async function switchToLitVM() {
+  try {
+    await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: LITVM_CHAIN_HEX }] });
+  } catch(e) {
+    if (e.code === 4902) {
+      try {
+        await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [LITVM_NETWORK] });
+      } catch(e2) { notify('Failed to add LitVM network', 'error'); }
+    }
+  }
+  document.getElementById('networkWarn').classList.remove('show');
+  if (!signer) { provider = new ethers.BrowserProvider(window.ethereum); signer = await provider.getSigner(); }
+}
+
+function enableButtons() {
+  document.getElementById('createBtn').disabled = false;
+  document.getElementById('joinBtn').disabled = false;
+}
+
+// ─────────────────────────────────────────────────────────────
+// CREATE GAME
+// ─────────────────────────────────────────────────────────────
+async function createGame() {
+  if (!signer) { notify('Connect wallet first!', 'error'); return; }
+  const nick = document.getElementById('nick1').value.trim();
+  if (!nick) { notify('Enter your nickname!', 'error'); return; }
+
+  const btn = document.getElementById('createBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Deploying Contract...';
+
+  try {
+    const factory = new ethers.ContractFactory(CONTRACT_ABI, CONTRACT_BYTECODE, signer);
+    const contract = await factory.deploy(nick);
+    notify('Deploying game contract on LitVM... ⛓️', 'info');
+    await contract.waitForDeployment();
+    const addr = await contract.getAddress();
+    
+    notify('Contract deployed! Share address with opponent 🎯', 'success');
+    currentContractAddr = addr;
+    currentContract = contract;
+    myPlayerNum = 1;
+    gameEnded = false;
+    enterGame(addr, nick, '');
+    startPolling();
+  } catch(e) {
+    notify('Deploy failed: '+e.message?.slice(0,80), 'error');
+  }
+  btn.disabled = false;
+  btn.innerHTML = 'Deploy Game Contract';
+}
+
+// ─────────────────────────────────────────────────────────────
+// JOIN GAME
+// ─────────────────────────────────────────────────────────────
+async function joinGame() {
+  if (!signer) { notify('Connect wallet first!', 'error'); return; }
+  const nick = document.getElementById('nick2').value.trim();
+  const addr = document.getElementById('contractAddr').value.trim();
+  if (!nick) { notify('Enter your nickname!', 'error'); return; }
+  if (!addr || addr.length !== 42) { notify('Enter valid contract address!', 'error'); return; }
+
+  const btn = document.getElementById('joinBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner" style="border-top-color:var(--gold)"></div> Joining...';
+
+  try {
+    const contract = new ethers.Contract(addr, CONTRACT_ABI, signer);
+    const state = await contract.getGameState();
+    if (state._gameStarted) { notify('Game already started!', 'error'); btn.disabled=false; btn.innerHTML='Join Game'; return; }
+    
+    const tx = await contract.joinGame(nick);
+    notify('Joining game on LitVM... ⛓️', 'info');
+    await tx.wait();
+    
+    currentContractAddr = addr;
+    currentContract = contract;
+    myPlayerNum = 2;
+    gameEnded = false;
+    enterGame(addr, state._nickname1, nick);
+    startPolling();
+    notify('Joined game! You play as ○', 'success');
+  } catch(e) {
+    notify('Join failed: '+e.message?.slice(0,80), 'error');
+  }
+  btn.disabled = false;
+  btn.innerHTML = 'Join Game';
+}
+
+// ─────────────────────────────────────────────────────────────
+// GAME UI
+// ─────────────────────────────────────────────────────────────
+function enterGame(addr, nick1, nick2) {
+  document.getElementById('lobbySection').style.display = 'none';
+  document.getElementById('gameSection').style.display = 'block';
+  document.getElementById('gameContractAddr').textContent = addr;
+  document.getElementById('p1name').textContent = nick1 || 'Player 1';
+  document.getElementById('p2name').textContent = nick2 || 'Waiting for opponent...';
+  document.getElementById('p2addr').textContent = nick2 ? 'Player 2' : 'Share contract address ↑';
+}
+
+async function makeMove(pos) {
+  if (!signer || !currentContract || gameEnded) return;
+  const cell = document.querySelector(`.cell[data-pos="${pos}"]`);
+  if (cell.classList.contains('taken')) return;
+
+  try {
+    const state = await currentContract.getGameState();
+    if (!state._gameStarted) { notify('Waiting for opponent to join!', 'info'); return; }
+    if (state._gameOver) { notify('Game is over!', 'error'); return; }
+    if (Number(state._currentTurn) !== myPlayerNum) { notify('Not your turn!', 'error'); return; }
+
+    cell.style.opacity = '0.5';
+    const tx = await currentContract.makeMove(pos);
+    notify('Move submitted... ⛓️', 'info');
+    await tx.wait();
+    notify('Move confirmed!', 'success');
+    await refreshBoard();
+  } catch(e) {
+    cell.style.opacity = '1';
+    const msg = e.message || '';
+    if (msg.includes('Not your turn')) notify('Not your turn!', 'error');
+    else if (msg.includes('Position taken')) notify('That cell is taken!', 'error');
+    else notify('Move failed: '+msg.slice(0,60), 'error');
+  }
+}
+
+async function refreshBoard() {
+  if (!currentContract) return;
+  try {
+    const state = await currentContract.getGameState();
+    const board = state._board.map(n => Number(n));
+    const turn = Number(state._currentTurn);
+    const winner = Number(state._winner);
+    const started = state._gameStarted;
+    const over = state._gameOver;
+    const p1addr = state._player1;
+    const p2addr = state._player2;
+
+    // Update player cards
+    document.getElementById('p1name').textContent = state._nickname1 || 'Player 1';
+    document.getElementById('p2name').textContent = state._nickname2 || (started ? 'Player 2' : 'Waiting...');
+    document.getElementById('p1addr').textContent = p1addr ? p1addr.slice(0,8)+'...'+p1addr.slice(-6) : '';
+    document.getElementById('p2addr').textContent = p2addr ? p2addr.slice(0,8)+'...'+p2addr.slice(-6) : 'Share contract address ↑';
+
+    // Update board cells
+    const cells = document.querySelectorAll('.cell');
+    cells.forEach((cell, i) => {
+      cell.className = 'cell';
+      cell.textContent = '';
+      if (board[i] === 1) { cell.textContent = '✕'; cell.classList.add('x','taken'); }
+      if (board[i] === 2) { cell.textContent = '○'; cell.classList.add('o','taken'); }
+    });
+
+    // Turn dots
+    document.getElementById('p1dot').style.display = (!over && started && turn===1) ? 'block' : 'none';
+    document.getElementById('p2dot').style.display = (!over && started && turn===2) ? 'block' : 'none';
+    document.getElementById('p1card').classList.toggle('active', !over && started && turn===1);
+    document.getElementById('p2card').classList.toggle('active', !over && started && turn===2);
+
+    // Status
+    const statusEl = document.getElementById('gameStatus');
+    if (!started) {
+      statusEl.textContent = '⏳ Waiting for opponent to join...';
+      statusEl.className = 'board-status waiting';
+    } else if (over) {
+      if (!gameEnded) {
+        gameEnded = true;
+        stopPolling();
+        handleGameOver(winner, state._nickname1, state._nickname2, p1addr, p2addr, board);
+      }
+    } else {
+      const isMyTurn = turn === myPlayerNum;
+      statusEl.textContent = isMyTurn ? '🎯 Your turn!' : `⏳ ${turn===1?state._nickname1:state._nickname2}'s turn...`;
+      statusEl.className = 'board-status ' + (isMyTurn ? 'your-turn' : 'opponent-turn');
+    }
+
+    // Start polling if not started
+    if (!started && !over) {} // polling handles it
+  } catch(e) {
+    console.error('refreshBoard error:', e);
+  }
+}
+
+function handleGameOver(winner, nick1, nick2, p1addr, p2addr, board) {
+  // Highlight winning cells
+  const winLines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const boardArr = board.map(Number);
+  for (const line of winLines) {
+    if (winner <= 2 && boardArr[line[0]]===winner && boardArr[line[1]]===winner && boardArr[line[2]]===winner) {
+      line.forEach(i => document.querySelector(`.cell[data-pos="${i}"]`).classList.add('winning'));
+      break;
+    }
+  }
+
+  const myAddr = userAddress?.toLowerCase();
+  const p1lower = p1addr?.toLowerCase();
+  const p2lower = p2addr?.toLowerCase();
+
+  let myResult = 'lose';
+  let title, msg, emoji;
+
+  if (winner === 3) {
+    myResult = 'draw';
+    title = 'It\'s a Draw!'; msg = 'Both players fought hard. No winner this time.'; emoji = '🤝';
+    const statusEl = document.getElementById('gameStatus');
+    statusEl.textContent = '🤝 Draw!'; statusEl.className = 'board-status draw';
+  } else {
+    const winNick = winner === 1 ? nick1 : nick2;
+    const winAddr = (winner === 1 ? p1lower : p2lower);
+    const isMe = winAddr === myAddr;
+    myResult = isMe ? 'win' : 'lose';
+    title = isMe ? '🏆 You Win!' : 'Game Over';
+    msg = isMe ? `Congratulations, ${winNick}! You defeated your opponent on LitVM!` : `${winNick} wins this round!`;
+    emoji = isMe ? '🏆' : '💀';
+    const statusEl = document.getElementById('gameStatus');
+    statusEl.textContent = isMe ? '🏆 You Won!' : '💀 You Lost!';
+    statusEl.className = 'board-status ' + (isMe ? 'won' : 'lost');
+  }
+
+  // Record results for both players
+  if (myAddr === p1lower) {
+    recordResult(p1lower, nick1, myResult);
+    if (p2lower && p2lower !== p1lower) recordResult(p2lower, nick2, myResult === 'win' ? 'lose' : myResult === 'lose' ? 'win' : 'draw');
+  } else if (myAddr === p2lower) {
+    recordResult(p2lower, nick2, myResult);
+    if (p1lower) recordResult(p1lower, nick1, myResult === 'win' ? 'lose' : myResult === 'lose' ? 'win' : 'draw');
+  }
+
+  // Save history
+  const hist = getHistory();
+  hist.push({ contract: currentContractAddr, nick1, nick2, myResult, time: Date.now() });
+  saveHistory(hist);
+
+  updateMyStats();
+  renderLB();
+  renderHistory();
+
+  // Show modal
+  setTimeout(() => {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalMsg').textContent = msg;
+    document.getElementById('modalEmoji').textContent = emoji;
+    document.getElementById('gameOverModal').classList.add('show');
+  }, 600);
+}
+
+// ─────────────────────────────────────────────────────────────
+// POLLING
+// ─────────────────────────────────────────────────────────────
+function startPolling() {
+  if (pollInterval) clearInterval(pollInterval);
+  pollInterval = setInterval(refreshBoard, 3000);
+  refreshBoard();
+}
+function stopPolling() {
+  if (pollInterval) clearInterval(pollInterval);
+  pollInterval = null;
+}
+
+// ─────────────────────────────────────────────────────────────
+// UI HELPERS
+// ─────────────────────────────────────────────────────────────
+function leaveGame() {
+  stopPolling();
+  currentContract = null; currentContractAddr = null; myPlayerNum = 0; gameEnded = false;
+  document.getElementById('gameSection').style.display = 'none';
+  document.getElementById('lobbySection').style.display = 'block';
+  resetBoard();
+  renderHistory();
+}
+
+function resetBoard() {
+  document.querySelectorAll('.cell').forEach(c => { c.className = 'cell'; c.textContent = ''; c.style.opacity=''; });
+  document.getElementById('gameStatus').textContent = 'Waiting for opponent...';
+  document.getElementById('gameStatus').className = 'board-status waiting';
+}
+
+function closeModal() {
+  document.getElementById('gameOverModal').classList.remove('show');
+  leaveGame();
+}
+
+function copyContract() {
+  if (!currentContractAddr) return;
+  navigator.clipboard.writeText(currentContractAddr).then(() => notify('Contract address copied! ✅', 'success'));
+}
+
+function showTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  event.target.classList.add('active');
+  if (name === 'leaderboard') renderLB();
+}
+
+let notifTimer;
+function notify(msg, type='info') {
+  const el = document.getElementById('notif');
+  el.textContent = msg;
+  el.className = 'notif show '+type;
+  clearTimeout(notifTimer);
+  notifTimer = setTimeout(() => el.classList.remove('show'), 4000);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────
+renderLB();
+renderHistory();
+if (window.ethereum) {
+  window.ethereum.request({ method: 'eth_accounts' }).then(accs => {
+    if (accs.length) connectWallet();
+  });
+}
+</script>
+</body>
+</html>
